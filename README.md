@@ -1,12 +1,52 @@
-# 🤖 ROS 2 Workspace Template
+# 🤖 mavros-configurator
 
-This is a reusable ROS 2 workspace template designed for scalable
-robotics development using:
+A ROS 2 workspace for reading ArduPilot flight controller parameters through
+MAVROS and dumping them to a single YAML file that can later be used as the
+source of truth for parameter syncing.
 
 -   ROS 2 (ament_python)
 -   colcon build system
--   Launch-based execution
--   Docker support (optional)
+-   MAVROS (`/mavros/param/*` services)
+
+
+# 📦 Packages
+
+## `ardupilot_configurator`
+
+Node that connects to MAVROS' parameter services and exposes a service to
+snapshot all ArduPilot parameters into a YAML file.
+
+**Node:** `ardupilot_configurator`
+
+**Parameters:**
+
+| Name        | Default                    | Description                          |
+|-------------|-----------------------------|---------------------------------------|
+| `yaml_path` | `~/ardupilot_params.yaml`  | Output path for the parameter dump    |
+
+**Services:**
+
+| Name          | Type                  | Description                                                              |
+|---------------|-----------------------|---------------------------------------------------------------------------|
+| `~/save_params` | `std_srvs/srv/Trigger` | Fetches all parameters via `/mavros/param/list_parameters` and `/mavros/param/get_parameters`, writes them alphabetically sorted to `yaml_path`. |
+
+**Run:**
+```bash
+ros2 run ardupilot_configurator ardupilot_configurator
+```
+or
+```bash
+ros2 launch ardupilot_configurator ardupilot_configurator.launch.py
+```
+
+**Trigger a snapshot:**
+```bash
+ros2 service call /ardupilot_configurator/save_params std_srvs/srv/Trigger
+```
+
+Can also be called from Foxglove's "Call Service" panel: select
+`/ardupilot_configurator/save_params`, leave the request body as `{}` (the
+`Trigger` service has no request fields) and click Call.
 
 
 # 📁 Workspace Structure
@@ -14,7 +54,7 @@ robotics development using:
 ```bash
 ws/
 ├── src/ # All ROS 2 packages go here
-│ └── my_package/ # Example package
+│ └── ardupilot_configurator/
 ├── build/ # Generated (DO NOT EDIT)
 ├── install/ # Generated (DO NOT EDIT)
 ├── log/ # Build logs
