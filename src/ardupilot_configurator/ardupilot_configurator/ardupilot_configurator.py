@@ -18,7 +18,7 @@ class ArdupilotConfigurator(Node):
     def __init__(self):
         super().__init__('ardupilot_configurator')
 
-        self.declare_parameter('yaml_path', os.path.expanduser('~/ardupilot_params.yaml'))
+        self.declare_parameter('ardupilot_config', os.path.expanduser('~/ardupilot_params.yaml'))
         self.declare_parameter('ignore_params', [''])
         self.declare_parameter('auto_apply_configuration', False)
 
@@ -54,7 +54,7 @@ class ArdupilotConfigurator(Node):
         )
 
         self.ignore_params = self.get_parameter('ignore_params').get_parameter_value().string_array_value
-        self.yaml_path = os.path.expanduser(self.get_parameter('yaml_path').get_parameter_value().string_value)
+        self.ardupilot_config = os.path.expanduser(self.get_parameter('ardupilot_config').get_parameter_value().string_value)
         self.auto_apply_configuration = self.get_parameter('auto_apply_configuration').get_parameter_value().bool_value
 
         self.current_configuration = {}
@@ -89,13 +89,13 @@ class ArdupilotConfigurator(Node):
         self.get_logger().info(f'Loaded {len(self.current_configuration)} parameters from Flight Controller')
 
     def load_desired_configuration(self):
-        if not os.path.exists(self.yaml_path):
-            self.get_logger().warn(f'YAML file {self.yaml_path} does not exist')
+        if not os.path.exists(self.ardupilot_config):
+            self.get_logger().warn(f'YAML file {self.ardupilot_config} does not exist')
             return
 
-        with open(self.yaml_path, 'r') as f:
+        with open(self.ardupilot_config, 'r') as f:
             self.desired_configuration = yaml.safe_load(f) or {}
-            self.get_logger().info(f'Loaded {len(self.desired_configuration)} parameters from {self.yaml_path.split("/")[-1]}')
+            self.get_logger().info(f'Loaded {len(self.desired_configuration)} parameters from {self.ardupilot_config.split("/")[-1]}')
 
     def compute_parameter_diffs(self):
         if not self.desired_configuration:
@@ -155,7 +155,7 @@ class ArdupilotConfigurator(Node):
         self.apply_parameters(parameters_to_set)
 
         response.success = True
-        response.message = f'Applied {len(parameters_to_set)} parameter(s) from {os.path.basename(self.yaml_path)}'
+        response.message = f'Applied {len(parameters_to_set)} parameter(s) from {os.path.basename(self.ardupilot_config)}'
         self.get_logger().info(response.message)
         return response
 
@@ -171,11 +171,11 @@ class ArdupilotConfigurator(Node):
                 self.get_logger().error(f"Failed to set parameter '{parameter.name}': {result.reason}")
 
     def save_params_callback(self, request, response):
-        with open(self.yaml_path, 'w') as f:
+        with open(self.ardupilot_config, 'w') as f:
             yaml.safe_dump(self.current_configuration, f, sort_keys=True, default_flow_style=False, allow_unicode=True)
 
         response.success = True
-        response.message = f'Saved {len(self.current_configuration)} parameters to {self.yaml_path}'
+        response.message = f'Saved {len(self.current_configuration)} parameters to {self.ardupilot_config}'
         self.get_logger().info(response.message)
         return response
 

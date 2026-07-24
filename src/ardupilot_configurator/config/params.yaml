@@ -1,6 +1,6 @@
 ardupilot_configurator:
   ros__parameters:
-    yaml_path: "~/ardupilot_params.yaml"
+    ardupilot_config: "~/ardupilot_params.yaml"
     auto_apply_configuration: true
     ignore_params:
       - "STAT_RUNTIME"
