@@ -5,7 +5,7 @@ sync with a YAML file, using MAVROS as the bridge.
 
 -   ROS 2 (ament_python)
 -   colcon build system
--   MAVROS (`/mavros/param/*` services, `/parameter_events` topic)
+-   MAVROS (`/mavros/param/*` services, `/mavros/state` and `/parameter_events` topics)
 
 
 # 📦 Packages
@@ -14,19 +14,29 @@ sync with a YAML file, using MAVROS as the bridge.
 
 Node that connects to MAVROS' parameter services to read the flight
 controller's parameters, compares them against a desired configuration in a
-YAML file, and logs any differences. It also logs every parameter MAVROS
-reports as changed on the flight controller in real time, and exposes a
-service to snapshot the flight controller's current parameters back into a
-YAML file.
+YAML file, and logs any differences. It can apply differing parameters back
+to the flight controller — either automatically at startup or on demand via
+a service — logs every parameter MAVROS reports as changed in real time, and
+exposes a service to snapshot the flight controller's current parameters
+into a YAML file.
 
 **Node:** `ardupilot_configurator`
 
+**Source layout:**
+
+| File                     | Responsibility                                                                 |
+|--------------------------|----------------------------------------------------------------------------------|
+| `ardupilot_configurator.py` | The node itself: startup flow, comparison, services, callbacks                |
+| `mavros_param_client.py`   | Blocking helper for calling `/mavros/param/*` services from a node callback   |
+| `param_value_codec.py`     | Conversion between `rcl_interfaces/msg/ParameterValue` and plain Python values |
+
 **Parameters:**
 
-| Name            | Default                   | Description                                                    |
-|-----------------|----------------------------|-----------------------------------------------------------------|
-| `yaml_path`     | `~/ardupilot_params.yaml` | Path to the desired-configuration YAML, read at startup for comparison and overwritten by `~/save_params` |
-| `ignore_params` | `['']`                    | Parameter names to skip during comparison and change logging    |
+| Name                       | Default                   | Description                                                    |
+|----------------------------|----------------------------|-----------------------------------------------------------------|
+| `yaml_path`                | `~/ardupilot_params.yaml` | Path to the desired-configuration YAML, read at startup for comparison and overwritten by `~/save_params` |
+| `ignore_params`            | `['']`                    | Parameter names to skip during comparison and change logging    |
+| `auto_apply_configuration` | `false`                   | If `true`, differences found at startup are written to the flight controller via `/mavros/param/set_parameters`. If `false` (default), differences are only logged. |
 
 These are normally set via
 [`config/params.yaml`](src/ardupilot_configurator/config/params.yaml) and
@@ -39,6 +49,10 @@ directly with `ros2 run` uses the defaults above instead.
 2. Loads the desired configuration from `yaml_path`, if it exists.
 3. Logs every parameter (not listed in `ignore_params`) whose current value
    differs from the desired value.
+4. If `auto_apply_configuration` is `true`, writes all differing parameters
+   to the flight controller via `/mavros/param/set_parameters` and logs the
+   result per parameter. If `false` (default), only a summary warning is
+   logged and nothing is written to the flight controller.
 
 **Live change logging:**
 
@@ -49,8 +63,9 @@ via GCS), skipping names listed in `ignore_params`.
 **Services:**
 
 | Name             | Type                   | Description                                                                                            |
-|------------------|------------------------|----------------------------------------------------------------------------------------------------------|
+|------------------|------------------------|------------------------------------------------------------------------------------------------------------|
 | `~/save_params`  | `std_srvs/srv/Trigger` | Fetches all parameters via `/mavros/param/list_parameters` and `/mavros/param/get_parameters`, writes them alphabetically sorted to `yaml_path`. |
+| `~/apply_config` | `std_srvs/srv/Trigger` | Re-fetches current and desired parameters, then writes any differences to the flight controller — regardless of `auto_apply_configuration`. Refuses (`success: false`) while the vehicle is armed, or if no `/mavros/state` has been received yet. |
 
 Note: `save_params` overwrites `yaml_path` with the flight controller's
 *current* values, replacing whatever desired configuration was there before.
@@ -69,9 +84,14 @@ ros2 launch ardupilot_configurator ardupilot_configurator.launch.py
 ros2 service call /ardupilot_configurator/save_params std_srvs/srv/Trigger
 ```
 
-Can also be called from Foxglove's "Call Service" panel: select
-`/ardupilot_configurator/save_params`, leave the request body as `{}` (the
-`Trigger` service has no request fields) and click Call.
+**Manually apply the desired configuration (vehicle must be disarmed):**
+```bash
+ros2 service call /ardupilot_configurator/apply_config std_srvs/srv/Trigger
+```
+
+Both can also be called from Foxglove's "Call Service" panel: select the
+service, leave the request body as `{}` (the `Trigger` service has no
+request fields) and click Call.
 
 
 # 📁 Workspace Structure
@@ -80,8 +100,8 @@ Can also be called from Foxglove's "Call Service" panel: select
 ws/
 ├── src/                          # All ROS 2 packages go here
 │   └── ardupilot_configurator/
-│       ├── ardupilot_configurator/   # Node source
-│       ├── config/                   # params.yaml (yaml_path, ignore_params)
+│       ├── ardupilot_configurator/   # Node source (see Source layout above)
+│       ├── config/                   # params.yaml (yaml_path, ignore_params, auto_apply_configuration)
 │       └── launch/                   # ardupilot_configurator.launch.py
 ├── build/                        # Generated (DO NOT EDIT)
 ├── install/                      # Generated (DO NOT EDIT)
