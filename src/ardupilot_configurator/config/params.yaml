@@ -1,0 +1,15 @@
+ardupilot_configurator:
+  ros__parameters:
+    yaml_path: "~/ardupilot_params.yaml"
+    ignore_params:
+      - "STAT_RUNTIME"
+      - "BARO1_GND_PRESS"
+      - "INS_GYR1_CALTEMP"
+      - "INS_GYR2OFFS_X"
+      - "INS_GYR2OFFS_Y"
+      - "INS_GYR2OFFS_Z"
+      - "INS_GYR2_CALTEMP"
+      - "INS_GYROFFS_X"
+      - "INS_GYROFFS_Y"
+      - "INS_GYROFFS_Z"
+      - "STAT_BOOTCNT"
