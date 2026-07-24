@@ -1,4 +1,4 @@
-# 🤖 mavros-configurator
+# 🤖 ArduPilot Configurator
 
 A ROS 2 workspace for keeping an ArduPilot flight controller's parameters in
 sync with a YAML file, using MAVROS as the bridge.
