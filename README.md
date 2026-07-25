@@ -37,6 +37,8 @@ into a YAML file.
 | `ardupilot_config`     | `~/ardupilot_params.yaml` | Path to the desired-configuration YAML, read at startup for comparison and overwritten by `~/save_params` |
 | `ignore_params`            | `['']`                    | Parameter names to skip during comparison and change logging    |
 | `auto_apply_configuration` | `false`                   | If `true`, differences found at startup are written to the flight controller via `/mavros/param/set_parameters`. If `false` (default), differences are only logged. |
+| `startup_fetch_timeout` | `60.0`                   | Seconds to keep retrying the initial parameter fetch if MAVROS reports zero parameters (e.g. because it hasn't connected to the FCU yet). `0` retries forever. |
+| `startup_fetch_retry_interval` | `2.0`              | Seconds to wait between retries while waiting for MAVROS to report parameters. |
 
 These are normally set via
 [`config/params.yaml`](src/ardupilot_configurator/config/params.yaml) and
@@ -45,7 +47,12 @@ directly with `ros2 run` uses the defaults above instead.
 
 **Behavior on startup:**
 1. Fetches all current parameters from the flight controller via
-   `/mavros/param/list_parameters` and `/mavros/param/get_parameters`.
+   `/mavros/param/list_parameters` and `/mavros/param/get_parameters`. If
+   MAVROS reports zero parameters — e.g. it has started but not yet
+   connected to and synced with the FCU, which is common right after boot
+   when started via systemd — the fetch is retried every
+   `startup_fetch_retry_interval` seconds for up to `startup_fetch_timeout`
+   seconds rather than proceeding with an empty configuration.
 2. Loads the desired configuration from `ardupilot_config`, if it exists.
 3. Logs every parameter (not listed in `ignore_params`) whose current value
    differs from the desired value.

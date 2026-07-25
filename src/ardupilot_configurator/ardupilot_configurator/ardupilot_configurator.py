@@ -1,4 +1,5 @@
 import os
+import time
 
 import rclpy
 import yaml
@@ -21,6 +22,8 @@ class ArdupilotConfigurator(Node):
         self.declare_parameter('ardupilot_config', os.path.expanduser('~/ardupilot_params.yaml'))
         self.declare_parameter('ignore_params', [''])
         self.declare_parameter('auto_apply_configuration', False)
+        self.declare_parameter('startup_fetch_timeout', 60.0)
+        self.declare_parameter('startup_fetch_retry_interval', 2.0)
 
         self.mavros_param_client = MavrosParamClient(self)
 
@@ -56,11 +59,13 @@ class ArdupilotConfigurator(Node):
         self.ignore_params = self.get_parameter('ignore_params').get_parameter_value().string_array_value
         self.ardupilot_config = os.path.expanduser(self.get_parameter('ardupilot_config').get_parameter_value().string_value)
         self.auto_apply_configuration = self.get_parameter('auto_apply_configuration').get_parameter_value().bool_value
+        self.startup_fetch_timeout = self.get_parameter('startup_fetch_timeout').get_parameter_value().double_value
+        self.startup_fetch_retry_interval = self.get_parameter('startup_fetch_retry_interval').get_parameter_value().double_value
 
         self.current_configuration = {}
         self.desired_configuration = {}
 
-        self.load_current_configuration()
+        self.load_current_configuration_until_ready()
         self.load_desired_configuration()
 
         self.check_and_apply_configuration()
@@ -79,6 +84,34 @@ class ArdupilotConfigurator(Node):
             self.get_logger().info(
                 f"MAVROS parameter '{param.name}' set to {extract_value(param.value)}"
             )
+
+    def load_current_configuration_until_ready(self):
+        """Retries load_current_configuration until MAVROS actually has
+        parameters to report. Right after boot, MAVROS' services may already
+        be up while the node itself is still connecting to the FCU and
+        pulling its parameters, in which case a single fetch would just
+        return zero parameters. startup_fetch_timeout <= 0 retries forever."""
+        deadline = None if self.startup_fetch_timeout <= 0.0 else time.monotonic() + self.startup_fetch_timeout
+        attempt = 0
+
+        while True:
+            attempt += 1
+            self.load_current_configuration()
+            if self.current_configuration:
+                return
+
+            if deadline is not None and time.monotonic() >= deadline:
+                self.get_logger().error(
+                    f'Timed out after {self.startup_fetch_timeout}s waiting for MAVROS to report '
+                    f'parameters ({attempt} attempt(s)); continuing with an empty current configuration'
+                )
+                return
+
+            self.get_logger().info(
+                f'No parameters received from MAVROS yet (attempt {attempt}), '
+                f'retrying in {self.startup_fetch_retry_interval}s...'
+            )
+            time.sleep(self.startup_fetch_retry_interval)
 
     def load_current_configuration(self):
         result = self.mavros_param_client.fetch_all_parameters()
