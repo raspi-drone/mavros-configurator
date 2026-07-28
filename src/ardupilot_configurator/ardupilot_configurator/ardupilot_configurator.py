@@ -86,29 +86,34 @@ class ArdupilotConfigurator(Node):
             )
 
     def load_current_configuration_until_ready(self):
-        """Retries load_current_configuration until MAVROS actually has
-        parameters to report. Right after boot, MAVROS' services may already
-        be up while the node itself is still connecting to the FCU and
-        pulling its parameters, in which case a single fetch would just
-        return zero parameters. startup_fetch_timeout <= 0 retries forever."""
+        """Retries load_current_configuration until MAVROS reports the same
+        number of parameters on two consecutive fetches. Right after boot,
+        MAVROS' services may already be up while the node itself is still
+        connecting to the FCU and pulling its parameters, so a fetch count
+        that is still changing means the pull isn't finished yet.
+        startup_fetch_timeout <= 0 retries forever."""
         deadline = None if self.startup_fetch_timeout <= 0.0 else time.monotonic() + self.startup_fetch_timeout
         attempt = 0
+        previous_count = None
 
         while True:
             attempt += 1
             self.load_current_configuration()
-            if self.current_configuration:
+            count = len(self.current_configuration)
+
+            if count and count == previous_count:
                 return
+            previous_count = count
 
             if deadline is not None and time.monotonic() >= deadline:
                 self.get_logger().error(
-                    f'Timed out after {self.startup_fetch_timeout}s waiting for MAVROS to report '
-                    f'parameters ({attempt} attempt(s)); continuing with an empty current configuration'
+                    f'Timed out after {self.startup_fetch_timeout}s waiting for a stable parameter count from '
+                    f'MAVROS ({attempt} attempt(s)); continuing with {count} parameter(s)'
                 )
                 return
 
             self.get_logger().info(
-                f'No parameters received from MAVROS yet (attempt {attempt}), '
+                f'Parameter count from MAVROS not yet stable ({count} parameters, attempt {attempt}), '
                 f'retrying in {self.startup_fetch_retry_interval}s...'
             )
             time.sleep(self.startup_fetch_retry_interval)
@@ -216,13 +221,17 @@ class ArdupilotConfigurator(Node):
 def main(args=None):
     rclpy.init(args=args)
 
+    node = None
     try:
         node = ArdupilotConfigurator()
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        node.destroy_node()
+        if node is not None:
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

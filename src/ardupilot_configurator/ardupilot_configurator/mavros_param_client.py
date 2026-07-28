@@ -33,7 +33,10 @@ class MavrosParamClient:
         )
 
     def _call(self, node_name, error_message, func):
-        fetch_node = rclpy.create_node(node_name, context=self._context)
+        # use_global_arguments=False: otherwise this node would inherit the
+        # main node's `-r __node:=...` remap (if any) and end up sharing its
+        # name, causing a "Publisher already registered" rosout warning.
+        fetch_node = rclpy.create_node(node_name, context=self._context, use_global_arguments=False)
         executor = SingleThreadedExecutor(context=self._context)
         executor.add_node(fetch_node)
 
